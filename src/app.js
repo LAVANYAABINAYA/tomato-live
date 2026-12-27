@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { randomUUID as id, createHash, createHmac, timingSafeEqual, scryptSync, randomBytes } from 'crypto';
 import { q, tx, migrate } from './db.js';
 import { startWorker, km } from './dispatch.js';
+import { addSupport } from './support.js';
 
 const { JWT_SECRET, PAYMENT_WEBHOOK_SECRET: WH } = process.env;
 if (!JWT_SECRET || !WH) throw new Error('Missing secrets');
@@ -159,6 +160,8 @@ app.get('/api/orders/:id/track', auth(), h(async (req, res) => {
   };
   send();
 }));
+
+addSupport(app, { auth, h, load });
 
 const paths = {};
 for (const [m, p] of app._router.stack.filter(l => l.route).map(l => [Object.keys(l.route.methods)[0], l.route.path])) {
