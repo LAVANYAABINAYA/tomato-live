@@ -88,6 +88,7 @@ const NEXT = { PLACED: ['ACCEPTED','CANCELLED'], ACCEPTED: ['READY','CANCELLED']
 app.post('/api/orders/:id/status', auth(), h(async (req, res) => {
   const { status } = z.object({ status: z.enum(['ACCEPTED','READY','PICKED_UP','DELIVERED','CANCELLED']) }).parse(req.body);
   const { sub, role } = req.user;
+  res.on('finish', () => { if (status === 'READY') startWorker(); });
   res.json(await tx(async c => {
     const [o] = await q('select * from orders where id=$1 for update', [req.params.id], c);
     if (!o) fail(404, 'NOT_FOUND', 'No such order');

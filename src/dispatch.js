@@ -12,7 +12,7 @@ const step = () => tx(async c => {
   if (!job) return false;
   const later = s => q('update jobs set run_at=now()+make_interval(secs=>$2) where order_id=$1', [job.order_id, s], c);
   const [o] = await q('select * from orders where id=$1 for update', [job.order_id], c);
-  if (!o || o.rider_id || o.status !== 'READY') { await q('delete from jobs where order_id=$1', [job.order_id], c); return true; }
+  if (!o || o.rider_id || o.status !== 'READY' || Date.now() - o.ready_at > 3600000) { await q('delete from jobs where order_id=$1', [job.order_id], c); return true; }
   await q("update offers set status='EXPIRED' where order_id=$1 and status='PENDING' and expires_at<=now()", [o.id], c);
   if ((await q("select 1 from offers where order_id=$1 and status='PENDING'", [o.id], c)).length) { await later(2); return true; }
   const [r] = await q('select lat,lng from users where id=$1', [o.restaurant_id], c);
@@ -32,10 +32,21 @@ const step = () => tx(async c => {
   }
   await later(2); return true;
 });
-export function startWorker() {
-  const loop = async () => {
-    try { while (await step()); } catch (e) { console.error(e); }
-    setTimeout(loop, 250);
-  };
-  loop();
+// runs only while there are jobs, so an idle database can sleep
+let running = false, again = false;
+export async function startWorker() {
+  again = true;
+  if (running) return;
+  running = true;
+  try {
+    do {
+      again = false;
+      while (await step());
+      if ((await q('select 1 from jobs limit 1')).length) {
+        again = true;
+        await new Promise(r => setTimeout(r, 250));
+      }
+    } while (again);
+  } catch (e) { console.error(e); setTimeout(startWorker, 2000); }
+  finally { running = false; }
 }
